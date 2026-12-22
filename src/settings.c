@@ -14,22 +14,25 @@
  * @brief Verify the format of a given key (uppercase, numbers, or '_').
  */
 static int checkKeyFormat(const char key[SETTINGS_MAX_KEY_LENGTH]) {
+  // What flash holds after the last entry may have no terminator
+  const size_t length = strnlen(key, SETTINGS_MAX_KEY_LENGTH);
+
   // Check if the key is empty
-  if (strlen(key) == 0) {
+  if (length == 0) {
     DPRINTF("Error: Key is empty.\n");
     return -1;  // Invalid key format
   }
 
   // Loop through each character in the key
-  for (size_t i = 0; i < strlen(key); i++) {
+  for (size_t i = 0; i < length; i++) {
     char chr = key[i];
 
     // Check if the character is not an uppercase letter, digit or underscore
     if (!isupper(chr) && !isdigit(chr) && chr != '_') {
       DPRINTF(
-          "Error: Invalid character '%c' in key '%s'. "
+          "Error: Invalid character '%c' in key '%.*s'. "
           "Only uppercase letters, numbers, and '_' are allowed.\n",
-          chr, key);
+          chr, (int)length, key);
       return -1;  // Invalid key format
     }
   }
@@ -214,7 +217,8 @@ int settings_init(SettingsContext *ctx,
   DPRINTF("Flash settings offset: 0x%lx\n",
           (unsigned long)ctx->flashSettingsOffset);
 
-  // 2) Allocate memory for all possible entries
+  // 2) Allocate memory for all possible entries, zeroed: settings_save()
+  // writes the whole buffer, and nothing must follow the last entry
   size_t maxEntries = ctx->flashSettingsSize / sizeof(SettingsConfigEntry);
   DPRINTF("Max entries count: %zu\n", maxEntries);
 
@@ -223,7 +227,7 @@ int settings_init(SettingsContext *ctx,
 
   // 3) Prepare the configData structure
   ctx->configData.entries =
-      (SettingsConfigEntry *)malloc(ctx->flashSettingsSize);
+      (SettingsConfigEntry *)calloc(1, ctx->flashSettingsSize);
   if (!ctx->configData.entries) {
     DPRINTF("Error: Unable to allocate memory for config entries.\n");
     return -1;
